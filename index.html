@@ -833,6 +833,10 @@ nav.chips li a,nav.chips .logo,nav.chips .burger{backdrop-filter:none;-webkit-ba
 .card .glare{mix-blend-mode:normal;background:radial-gradient(circle at var(--gx,50%) var(--gy,50%),rgba(255,255,255,.16),transparent 55%)}
 .card,.tile{contain:layout paint}
 .card .cap,.card .play,.card .live{z-index:2}
+
+/* touch screens: the spider follows the finger; the hover ring is not needed */
+html.cur-touch #curRing{display:none}
+html.cur-touch #cur{transition:opacity .35s}
 </style>
 </head>
 <body class="loading">
@@ -1511,7 +1515,7 @@ setOn();
     root.classList.toggle('cur-dark',!!t.closest('.dark,[data-theme="dark"]'));
   });
   };
-  if(fine)fx();else{const o=e=>{if(e.pointerType==='mouse'){removeEventListener('pointermove',o);fx()}};addEventListener('pointermove',o,{passive:true})}
+  fx();if(!fine)document.documentElement.classList.add('cur-hide','cur-touch'); /* touch screens: the spider waits for a finger */
 })();
 
 /* ===== letters that react to the cursor ===== */
@@ -1563,7 +1567,7 @@ setOn();
       }}
     })();
   };
-  if(matchMedia('(any-hover:hover) and (any-pointer:fine)').matches)go();else{const o=e=>{if(e.pointerType==='mouse'){removeEventListener('pointermove',o);go()}};addEventListener('pointermove',o,{passive:true})}
+  go(); /* runs on every device; on touch screens the finger plays the cursor */
 })();
 
 /* ===== zero-gravity floating letters: last section (contact footer) only ===== */
@@ -1595,9 +1599,27 @@ setOn();
   if(matchMedia('(hover:none)').matches)f.classList.add('show');
 })();
 
-/* hybrid laptops: hide the spider while touching, bring it back with the mouse */
-addEventListener('pointerdown',e=>{if(e.pointerType==='touch')document.documentElement.classList.add('cur-hide')},{passive:true});
-addEventListener('pointermove',e=>{if(e.pointerType==='mouse')document.documentElement.classList.remove('cur-hide')},{passive:true});
+/* touch bridge: on phones and tablets the finger drives every cursor effect
+   (spider, letters, portrait particles, fish, tilt, hero name) */
+(()=>{if(matchMedia('(prefers-reduced-motion:reduce)').matches)return;
+  const root=document.documentElement,watch='#heroPic,.portrait,#ocean,#drop,.tile,.mag';
+  let pend=null,raf=0,held=new Set(),endT=null;
+  const send=(el,type,x,y,Ctor)=>{try{el.dispatchEvent(new Ctor(type,{clientX:x,clientY:y,bubbles:type.endsWith('move'),pointerType:'touch',isPrimary:true}))}catch(e){}};
+  const flush=()=>{raf=0;if(!pend)return;const{x,y}=pend;pend=null;
+    const t=document.elementFromPoint(x,y);if(!t)return;
+    const now=new Set();let a=t.closest(watch);while(a){now.add(a);a=a.parentElement&&a.parentElement.closest(watch)}
+    now.forEach(el=>{if(!held.has(el))send(el,'pointerenter',x,y,PointerEvent)});
+    held.forEach(el=>{if(!now.has(el)){send(el,'pointerleave',x,y,PointerEvent);send(el,'mouseleave',x,y,MouseEvent)}});held=now;
+    send(t,'pointermove',x,y,PointerEvent);send(t,'mousemove',x,y,MouseEvent)};
+  const move=e=>{const p=e.touches[0];if(!p)return;clearTimeout(endT);root.classList.remove('cur-hide');root.classList.add('cur-touch');
+    pend={x:p.clientX,y:p.clientY};if(!raf)raf=requestAnimationFrame(flush)};
+  const end=()=>{clearTimeout(endT);endT=setTimeout(()=>{held.forEach(el=>{send(el,'pointerleave',-1e4,-1e4,PointerEvent);send(el,'mouseleave',-1e4,-1e4,MouseEvent)});held=new Set();
+    document.dispatchEvent(new MouseEvent('mouseleave'));root.classList.add('cur-hide')},1100)}; /* spider lingers a moment, then hides */
+  addEventListener('touchstart',move,{passive:true});addEventListener('touchmove',move,{passive:true});
+  addEventListener('touchend',end,{passive:true});addEventListener('touchcancel',end,{passive:true});
+  /* a real mouse on a touch laptop takes the cursor back */
+  addEventListener('pointermove',e=>{if(e.pointerType==='mouse'&&e.isTrusted)root.classList.remove('cur-hide','cur-touch')},{passive:true});
+})();
 
 /* split the hero name tag into letters for the slide-and-pop reveal */
 (()=>{const t=document.querySelector('.hp-t');if(!t)return;let n=0;
